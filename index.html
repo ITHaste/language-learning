@@ -1,0 +1,154 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="light" data-font-style="serif">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Gradual Reader — i+1 Story Transformer</title>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <header class="app-header">
+    <div class="header-container">
+      <div class="logo-group">
+        <div class="logo-badge">i+1</div>
+        <div class="logo-text">
+          <h1>Gradual Reader</h1>
+          <p>Frequency-stepped story immersion</p>
+        </div>
+      </div>
+
+      <div class="header-actions">
+        <button id="knownWordsBtn" class="icon-btn" type="button">
+          Known Words (<span id="knownCountBadge">0</span>)
+        </button>
+
+        <div class="theme-toggle-group" role="group" aria-label="Theme selector">
+          <button class="theme-btn active" data-theme-val="light" type="button">Light</button>
+          <button class="theme-btn" data-theme-val="sepia" type="button">Sepia</button>
+          <button class="theme-btn" data-theme-val="dark" type="button">Dark</button>
+        </div>
+      </div>
+    </div>
+  </header>
+
+  <main class="app-main">
+    <section class="story-selector-bar">
+      <div class="story-selector-header">
+        <span class="section-label">Select Story</span>
+        <span id="storyProgressLabel" class="section-label">0% transformed</span>
+      </div>
+      <div id="storiesPills" class="stories-pills"></div>
+    </section>
+
+    <section class="immersion-control-card">
+      <div class="immersion-card-header">
+        <div class="immersion-title-group">
+          <span class="immersion-title">Vocabulary Progression</span>
+          <span class="i-plus-one-badge">+1 STEP</span>
+        </div>
+
+        <div class="stepper-actions">
+          <button id="stepBackBtn" class="step-btn btn-outline" type="button">-1 Step</button>
+          <button id="nextWordBtn" class="step-btn" type="button">Next Word (+1)</button>
+          <button id="resetStoryBtn" class="step-btn btn-outline" type="button">Reset</button>
+        </div>
+      </div>
+
+      <div class="slider-container">
+        <div class="slider-track-wrap">
+          <input
+            id="immersionSlider"
+            class="immersion-slider"
+            type="range"
+            min="0"
+            max="100"
+            value="0"
+          />
+        </div>
+
+        <div class="presets-group">
+          <button class="preset-chip active" data-preset="0" type="button">0% Base</button>
+          <button class="preset-chip" data-preset="25" type="button">25%</button>
+          <button class="preset-chip" data-preset="50" type="button">50%</button>
+          <button class="preset-chip" data-preset="75" type="button">75%</button>
+          <button class="preset-chip" data-preset="100" type="button">100% Target</button>
+        </div>
+      </div>
+
+      <div class="metrics-row">
+        <div class="metric-stat">
+          <span id="statIntroducedCount" class="metric-val">0</span>
+          <span class="metric-lbl">Unlocked Lemmas</span>
+        </div>
+        <div class="metric-stat">
+          <span id="statTargetTokens" class="metric-val">0%</span>
+          <span class="metric-lbl">Story Transformed</span>
+        </div>
+        <div class="metric-stat">
+          <span id="statLastWord" class="metric-val">—</span>
+          <span class="metric-lbl">Latest Word</span>
+        </div>
+      </div>
+    </section>
+
+    <article class="reader-card">
+      <div class="reader-header">
+        <div>
+          <div id="readerGenreBadge" class="story-meta-badge">Genre</div>
+          <h2 id="readerTitle" class="reader-title"></h2>
+          <p id="readerDescription" class="reader-description"></p>
+        </div>
+
+        <div class="reader-tools">
+          <button id="toggleFontBtn" class="icon-btn" type="button">Serif / Sans</button>
+          <button id="toggleHighlightsBtn" class="icon-btn" type="button">Highlights: On</button>
+        </div>
+      </div>
+
+      <div id="readerBody" class="reader-body"></div>
+    </article>
+  </main>
+
+  <div id="wordPopover" class="word-popover hidden" role="dialog" aria-live="polite">
+    <div class="popover-header">
+      <strong id="popoverTargetWord"></strong>
+      <span id="popoverRank" class="popover-rank"></span>
+    </div>
+    <p id="popoverBaseText" class="popover-base"></p>
+    <p id="popoverGrammarNote" class="popover-grammar hidden"></p>
+    <div class="popover-actions">
+      <button id="popoverMarkKnownBtn" class="popover-btn primary" type="button">Mark Known</button>
+      <button id="popoverRevertBtn" class="popover-btn" type="button">Revert</button>
+    </div>
+  </div>
+
+  <aside id="knownDrawer" class="known-drawer hidden" aria-label="Known Words">
+    <div class="drawer-header">
+      <h3>Known Words</h3>
+      <button id="closeDrawerBtn" class="icon-btn" type="button">✕</button>
+    </div>
+
+    <div class="drawer-add-row">
+      <input
+        id="newKnownWordInput"
+        class="drawer-input"
+        type="text"
+        placeholder="Add lemma (e.g. casa)"
+      />
+      <button id="addKnownWordBtn" class="step-btn" type="button">Add</button>
+    </div>
+
+    <input
+      id="searchKnownWordInput"
+      class="drawer-input"
+      type="search"
+      placeholder="Filter known words..."
+    />
+
+    <ul id="knownWordsList" class="known-words-list"></ul>
+  </aside>
+
+  <script src="data.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
