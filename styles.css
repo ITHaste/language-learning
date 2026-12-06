@@ -581,6 +581,7 @@ button {
 .reader-tools {
   display: flex;
   gap: 0.5rem;
+  flex-wrap: wrap;
 }
 
 /* Reader Typography & Paragraphs */
@@ -642,6 +643,12 @@ button {
   background-color: var(--target-token-hover);
   transform: translateY(-1px);
   box-shadow: 0 2px 5px rgba(0, 0, 0, 0.08);
+}
+
+[data-word-spacing="off"][data-target-lang="zh"] .word-token.token-target {
+  padding-left: 0.04em;
+  padding-right: 0.04em;
+  margin: 0;
 }
 
 /* Override Status Styling */

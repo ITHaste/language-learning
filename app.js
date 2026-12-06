@@ -53,6 +53,7 @@ const state = {
   justTransformedIdsByLang: {},
   selectedTokenIdByLang: {},
   highlightsEnabled: true,
+  wordSpacingEnabled: true,
   theme: getSystemTheme(),
   fontStyle: 'serif'
 };
@@ -189,6 +190,9 @@ function loadState() {
     if (typeof saved.highlightsEnabled === 'boolean') {
       state.highlightsEnabled = saved.highlightsEnabled;
     }
+    if (typeof saved.wordSpacingEnabled === 'boolean') {
+      state.wordSpacingEnabled = saved.wordSpacingEnabled;
+    }
     if (saved.theme && VALID_THEMES.has(saved.theme)) {
       state.theme = saved.theme;
     }
@@ -217,6 +221,7 @@ function saveState() {
     lastTransformedWord: state.lastTransformedWordByLang[state.lang] || '—',
     lastTransformedWordByLang: state.lastTransformedWordByLang,
     highlightsEnabled: state.highlightsEnabled,
+    wordSpacingEnabled: state.wordSpacingEnabled,
     theme: state.theme,
     fontStyle: state.fontStyle
   };
@@ -461,7 +466,7 @@ function getStoryMetrics(story, lang = state.lang) {
 }
 
 function isTargetToken(token) {
-  return !token.isPunctuation && (token.status === 'active' || token.status === 'known');
+  return Boolean(token) && !token.isPunctuation && (token.status === 'active' || token.status === 'known');
 }
 
 function isTokenHiddenInTarget(token) {
@@ -470,6 +475,14 @@ function isTokenHiddenInTarget(token) {
 
 function isCjkText(text) {
   return /[\u4e00-\u9fff]/.test(text || '');
+}
+
+function resolvePunctuationText(punctToken, useTargetPunct) {
+  if (!punctToken) return '';
+  if (state.lang === 'zh' && useTargetPunct && punctToken.targetText) {
+    return punctToken.targetText;
+  }
+  return punctToken.baseText;
 }
 
 function getGrammarOrderedTokens(tokens) {
@@ -615,9 +628,11 @@ function renderReader() {
       if (skipIndices.has(idx)) return;
 
       if (token.isPunctuation) {
+        const prevToken = visibleTokens[idx - 1];
+        const punctText = resolvePunctuationText(token, isTargetToken(prevToken));
         const punct = document.createElement('span');
         punct.className = 'punctuation-token';
-        punct.textContent = token.baseText;
+        punct.textContent = punctText;
         pEl.appendChild(punct);
 
         const nextToken = visibleTokens[idx + 1];
@@ -625,7 +640,13 @@ function renderReader() {
           const nextIsTarget = isTargetToken(nextToken);
           const nextText = nextIsTarget ? nextToken.targetText : nextToken.baseText;
           const nextIsCjk = nextIsTarget && isCjkText(nextText);
-          if (!nextIsCjk) {
+          const punctIsCjk = isCjkText(punctText);
+
+          const shouldInsertSpace = state.wordSpacingEnabled
+            ? !(punctIsCjk && nextIsCjk)
+            : !(punctIsCjk || nextIsCjk);
+
+          if (shouldInsertSpace) {
             pEl.appendChild(document.createTextNode(' '));
           }
         }
@@ -648,10 +669,13 @@ function renderReader() {
 
       let afterIdx = idx + 1;
       const nextToken = visibleTokens[afterIdx];
-      if (nextToken && nextToken.isPunctuation && !isCjkText(nextToken.baseText)) {
-        displayText += nextToken.baseText;
-        skipIndices.add(afterIdx);
-        afterIdx += 1;
+      if (nextToken && nextToken.isPunctuation) {
+        const nextPunctText = resolvePunctuationText(nextToken, isTargetShown);
+        if (!isCjkText(nextPunctText)) {
+          displayText += nextPunctText;
+          skipIndices.add(afterIdx);
+          afterIdx += 1;
+        }
       }
 
       if (token.status === 'known') {
@@ -680,10 +704,14 @@ function renderReader() {
       if (followingToken && !followingToken.isPunctuation) {
         const currIsCjk = isTargetShown && isCjkText(displayText);
         const nextIsTarget = isTargetToken(followingToken);
-        const nextText = nextIsTarget ? nextToken.targetText : followingToken.baseText;
+        const nextText = nextIsTarget ? followingToken.targetText : followingToken.baseText;
         const nextIsCjk = nextIsTarget && isCjkText(nextText);
 
-        if (!(currIsCjk && nextIsCjk)) {
+        const shouldInsertSpace = state.wordSpacingEnabled
+          ? !(currIsCjk && nextIsCjk)
+          : !(currIsCjk || nextIsCjk);
+
+        if (shouldInsertSpace) {
           pEl.appendChild(document.createTextNode(' '));
         }
       }
@@ -757,9 +785,17 @@ function closePopover() {
   document.getElementById('wordPopover').classList.add('hidden');
 }
 
+function toggleWordSpacing() {
+  state.wordSpacingEnabled = !state.wordSpacingEnabled;
+  saveState();
+  applyAppearance();
+  renderReader();
+}
+
 function applyAppearance() {
   document.documentElement.setAttribute('data-theme', state.theme);
   document.documentElement.setAttribute('data-font-style', state.fontStyle);
+  document.documentElement.setAttribute('data-word-spacing', state.wordSpacingEnabled ? 'on' : 'off');
 
   document.querySelectorAll('.theme-btn').forEach((btn) => {
     btn.classList.toggle('active', btn.dataset.themeVal === state.theme);
@@ -767,6 +803,11 @@ function applyAppearance() {
 
   document.getElementById('toggleHighlightsBtn').textContent =
     `Highlights: ${state.highlightsEnabled ? 'On' : 'Off'}`;
+
+  const spacingBtn = document.getElementById('toggleSpacingBtn');
+  if (spacingBtn) {
+    spacingBtn.textContent = `Word Spaces: ${state.wordSpacingEnabled ? 'On' : 'Off'}`;
+  }
 }
 
 function renderAll() {
@@ -818,6 +859,11 @@ function bindEvents() {
     saveState();
     renderReader();
   });
+
+  const spacingBtn = document.getElementById('toggleSpacingBtn');
+  if (spacingBtn) {
+    spacingBtn.addEventListener('click', toggleWordSpacing);
+  }
 
   const drawer = document.getElementById('knownDrawer');
   document.getElementById('knownWordsBtn').addEventListener('click', () => {
