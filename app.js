@@ -1,4 +1,12 @@
 const STORAGE_KEY = 'gradual_reader_state_v1';
+const VALID_THEMES = new Set(['light', 'sepia', 'dark']);
+
+function getSystemTheme() {
+  if (typeof window !== 'undefined' && window.matchMedia) {
+    return window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+  }
+  return 'light';
+}
 
 const state = {
   activeStoryId: STORIES_DATA[0].id,
@@ -9,7 +17,7 @@ const state = {
   lastTransformedWord: '—',
   justTransformedIds: [],
   highlightsEnabled: true,
-  theme: 'light',
+  theme: getSystemTheme(),
   fontStyle: 'serif',
   selectedTokenId: null
 };
@@ -30,6 +38,8 @@ function cloneStories() {
 
 function loadState() {
   state.stories = cloneStories();
+  state.theme = getSystemTheme();
+
   const savedRaw = localStorage.getItem(STORAGE_KEY);
   if (!savedRaw) return;
 
@@ -50,7 +60,9 @@ function loadState() {
     if (typeof saved.highlightsEnabled === 'boolean') {
       state.highlightsEnabled = saved.highlightsEnabled;
     }
-    if (saved.theme) state.theme = saved.theme;
+    if (saved.theme && VALID_THEMES.has(saved.theme)) {
+      state.theme = saved.theme;
+    }
     if (saved.fontStyle) state.fontStyle = saved.fontStyle;
     applyTokenStatesForStory(state.activeStoryId);
   } catch {
@@ -247,7 +259,6 @@ function isCjkText(text) {
 function getGrammarOrderedTokens(tokens) {
   const result = [...tokens];
 
-  // Immediately use targetOrder on a grammarGroup as soon as ANY word in the group is in the target language
   let i = 0;
   while (i < result.length) {
     const token = result[i];
@@ -351,7 +362,6 @@ function renderReader() {
 
       let displayText = isTargetShown ? token.targetText : token.baseText;
 
-      // Capitalize Latin base words at sentence starts; leave Chinese characters untouched
       const prevToken = visibleTokens[idx - 1];
       const isSentenceStart =
         idx === 0 || (prevToken && prevToken.isPunctuation && ['.', '!', '?', ':'].includes(prevToken.baseText));
@@ -388,7 +398,6 @@ function renderReader() {
         const nextText = nextIsTarget ? nextToken.targetText : nextToken.baseText;
         const nextIsCjk = nextIsTarget && isCjkText(nextText);
 
-        // Omit space between two adjacent Chinese tokens so character compounds flow naturally
         if (!(currIsCjk && nextIsCjk)) {
           pEl.appendChild(document.createTextNode(' '));
         }
@@ -551,6 +560,26 @@ function bindEvents() {
       closePopover();
     }
   });
+
+  if (typeof window !== 'undefined' && window.matchMedia) {
+    const mediaQuery = window.matchMedia('(prefers-color-scheme: dark)');
+    mediaQuery.addEventListener('change', (e) => {
+      const savedRaw = localStorage.getItem(STORAGE_KEY);
+      let hasSavedTheme = false;
+      if (savedRaw) {
+        try {
+          const parsed = JSON.parse(savedRaw);
+          hasSavedTheme = Boolean(parsed && parsed.theme && VALID_THEMES.has(parsed.theme));
+        } catch {
+          hasSavedTheme = false;
+        }
+      }
+      if (!hasSavedTheme) {
+        state.theme = e.matches ? 'dark' : 'light';
+        applyAppearance();
+      }
+    });
+  }
 }
 
 loadState();
