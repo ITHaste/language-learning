@@ -35,8 +35,8 @@ window.STORIES_BY_LANG.fr = [
       { id: 16, paragraph: 0, baseText: "and", targetText: "et", ipa: "/e/", lemma: "et", rank: 10, status: "base" },
       { id: 17, paragraph: 0, baseText: "the", targetText: "le", ipa: "/lə/", lemma: "le", rank: 7, status: "base" },
       { id: 18, paragraph: 0, baseText: "lion", targetText: "lion", ipa: "/ljɔ̃/", lemma: "lion", rank: 139, status: "base" },
-      { id: 19, paragraph: 0, baseText: "sees", targetText: "voit", ipa: "/vwa/", lemma: "voir", rank: 9, status: "base" },
-      { id: 20, paragraph: 0, baseText: "her", targetText: "la", ipa: "/la/", lemma: "le", rank: 7, status: "base", grammarNote: "La ('her') refers to une souris (feminine) and comes before voit." },
+      { id: 19, paragraph: 0, baseText: "sees", targetText: "voit", ipa: "/vwa/", lemma: "voir", rank: 9, status: "base", grammarGroup: "lion-sees-her-fr", targetOrder: 2 },
+      { id: 20, paragraph: 0, baseText: "her", targetText: "la", ipa: "/la/", lemma: "le", rank: 7, status: "base", grammarGroup: "lion-sees-her-fr", targetOrder: 1, grammarNote: "In French, object pronouns like 'la' ('her') go before the verb ('voit')." },
       { id: 21, paragraph: 0, baseText: ".", isPunctuation: true },
 
       { id: 22, paragraph: 1, baseText: "The", targetText: "La", ipa: "/la/", lemma: "le", rank: 7, status: "base" },
