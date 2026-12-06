@@ -4,7 +4,9 @@
  * and duplicate-token suppression via skipWhenTarget.
  */
 
-const STORIES_DATA = [
+window.STORIES_BY_LANG = window.STORIES_BY_LANG || {};
+
+window.STORIES_BY_LANG.zh = [
   {
     "id": "lion-and-mouse",
     "title": "The Lion and the Mouse",

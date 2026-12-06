@@ -1,5 +1,6 @@
 const STORAGE_KEY = 'gradual_reader_state_v1';
 const VALID_THEMES = new Set(['light', 'sepia', 'dark']);
+const DEFAULT_LANG = 'zh';
 
 function getSystemTheme() {
   if (typeof window !== 'undefined' && window.matchMedia) {
@@ -8,23 +9,89 @@ function getSystemTheme() {
   return 'light';
 }
 
+function getStoriesByLang() {
+  if (typeof STORIES_BY_LANG === 'object' && STORIES_BY_LANG !== null) {
+    return STORIES_BY_LANG;
+  }
+  if (typeof STORIES_DATA !== 'undefined' && Array.isArray(STORIES_DATA)) {
+    return { [DEFAULT_LANG]: STORIES_DATA };
+  }
+  return { [DEFAULT_LANG]: [] };
+}
+
+function getAvailableLangs() {
+  const byLang = getStoriesByLang();
+  return Object.keys(byLang).filter((lang) => Array.isArray(byLang[lang]) && byLang[lang].length > 0);
+}
+
+function resolveLang(lang) {
+  const byLang = getStoriesByLang();
+  if (lang && Array.isArray(byLang[lang]) && byLang[lang].length > 0) {
+    return lang;
+  }
+  if (Array.isArray(byLang[DEFAULT_LANG]) && byLang[DEFAULT_LANG].length > 0) {
+    return DEFAULT_LANG;
+  }
+  const available = getAvailableLangs();
+  return available[0] || DEFAULT_LANG;
+}
+
+function getRawStoriesForLang(lang) {
+  const byLang = getStoriesByLang();
+  const resolved = resolveLang(lang);
+  return Array.isArray(byLang[resolved]) ? byLang[resolved] : [];
+}
+
 const state = {
-  activeStoryId: STORIES_DATA[0].id,
-  stories: {},
+  lang: DEFAULT_LANG,
+  storiesByLang: {},
+  activeStoryIdByLang: {},
   knownWords: [],
-  unlockedLemmasByStory: {},
-  historyByStory: {},
-  lastTransformedWord: '—',
-  justTransformedIds: [],
+  unlockedLemmasByStoryByLang: {},
+  historyByStoryByLang: {},
+  lastTransformedWordByLang: {},
+  justTransformedIdsByLang: {},
+  selectedTokenIdByLang: {},
   highlightsEnabled: true,
   theme: getSystemTheme(),
-  fontStyle: 'serif',
-  selectedTokenId: null
+  fontStyle: 'serif'
 };
 
-function cloneStories() {
+function getCurrentStoriesList() {
+  return getRawStoriesForLang(state.lang);
+}
+
+function getCurrentStoriesMap() {
+  if (!state.storiesByLang[state.lang]) {
+    state.storiesByLang[state.lang] = cloneStoriesForLang(state.lang);
+  }
+  return state.storiesByLang[state.lang];
+}
+
+function getActiveStoryId(lang = state.lang) {
+  const resolvedLang = resolveLang(lang);
+  const list = getRawStoriesForLang(resolvedLang);
+  const currentId = state.activeStoryIdByLang[resolvedLang];
+  if (currentId && list.some((s) => s.id === currentId)) {
+    return currentId;
+  }
+  return list[0] ? list[0].id : null;
+}
+
+function setActiveStoryId(storyId, lang = state.lang) {
+  const resolvedLang = resolveLang(lang);
+  const list = getRawStoriesForLang(resolvedLang);
+  if (storyId && list.some((s) => s.id === storyId)) {
+    state.activeStoryIdByLang[resolvedLang] = storyId;
+  } else if (list[0]) {
+    state.activeStoryIdByLang[resolvedLang] = list[0].id;
+  }
+}
+
+function cloneStoriesForLang(lang) {
+  const list = getRawStoriesForLang(lang);
   const map = {};
-  STORIES_DATA.forEach((story) => {
+  list.forEach((story) => {
     map[story.id] = {
       ...story,
       tokens: story.tokens.map((t) => ({
@@ -36,27 +103,89 @@ function cloneStories() {
   return map;
 }
 
+function initAllLanguages() {
+  const langs = getAvailableLangs();
+  const targetLangs = langs.length ? langs : [DEFAULT_LANG];
+  targetLangs.forEach((lang) => {
+    state.storiesByLang[lang] = cloneStoriesForLang(lang);
+    const firstStory = getRawStoriesForLang(lang)[0];
+    state.activeStoryIdByLang[lang] = firstStory ? firstStory.id : null;
+    if (!state.unlockedLemmasByStoryByLang[lang]) {
+      state.unlockedLemmasByStoryByLang[lang] = {};
+    }
+    if (!state.historyByStoryByLang[lang]) {
+      state.historyByStoryByLang[lang] = {};
+    }
+    if (!state.lastTransformedWordByLang[lang]) {
+      state.lastTransformedWordByLang[lang] = '—';
+    }
+    if (!state.justTransformedIdsByLang[lang]) {
+      state.justTransformedIdsByLang[lang] = [];
+    }
+    if (!state.selectedTokenIdByLang[lang]) {
+      state.selectedTokenIdByLang[lang] = null;
+    }
+  });
+}
+
 function loadState() {
-  state.stories = cloneStories();
+  initAllLanguages();
+  state.lang = resolveLang(DEFAULT_LANG);
   state.theme = getSystemTheme();
 
   const savedRaw = localStorage.getItem(STORAGE_KEY);
-  if (!savedRaw) return;
+  if (!savedRaw) {
+    applyTokenStatesForStory(getActiveStoryId(state.lang), state.lang);
+    return;
+  }
 
   try {
     const saved = JSON.parse(savedRaw);
+
+    if (saved.lang) {
+      state.lang = resolveLang(saved.lang);
+    }
+
     if (Array.isArray(saved.knownWords)) {
       state.knownWords = saved.knownWords.map((w) => w.toLowerCase().trim()).filter(Boolean);
     }
-    if (saved.activeStoryId && state.stories[saved.activeStoryId]) {
-      state.activeStoryId = saved.activeStoryId;
+
+    if (saved.activeStoryIdByLang && typeof saved.activeStoryIdByLang === 'object') {
+      Object.entries(saved.activeStoryIdByLang).forEach(([lang, storyId]) => {
+        if (getRawStoriesForLang(lang).some((s) => s.id === storyId)) {
+          state.activeStoryIdByLang[resolveLang(lang)] = storyId;
+        }
+      });
+    } else if (saved.activeStoryId) {
+      if (getRawStoriesForLang(state.lang).some((s) => s.id === saved.activeStoryId)) {
+        state.activeStoryIdByLang[state.lang] = saved.activeStoryId;
+      }
     }
-    if (saved.unlockedLemmasByStory) {
-      state.unlockedLemmasByStory = saved.unlockedLemmasByStory;
+
+    if (saved.unlockedLemmasByStoryByLang && typeof saved.unlockedLemmasByStoryByLang === 'object') {
+      Object.entries(saved.unlockedLemmasByStoryByLang).forEach(([lang, map]) => {
+        state.unlockedLemmasByStoryByLang[resolveLang(lang)] = map || {};
+      });
+    } else if (saved.unlockedLemmasByStory && typeof saved.unlockedLemmasByStory === 'object') {
+      state.unlockedLemmasByStoryByLang[state.lang] = saved.unlockedLemmasByStory;
     }
-    if (saved.historyByStory) {
-      state.historyByStory = saved.historyByStory;
+
+    if (saved.historyByStoryByLang && typeof saved.historyByStoryByLang === 'object') {
+      Object.entries(saved.historyByStoryByLang).forEach(([lang, map]) => {
+        state.historyByStoryByLang[resolveLang(lang)] = map || {};
+      });
+    } else if (saved.historyByStory && typeof saved.historyByStory === 'object') {
+      state.historyByStoryByLang[state.lang] = saved.historyByStory;
     }
+
+    if (saved.lastTransformedWordByLang && typeof saved.lastTransformedWordByLang === 'object') {
+      Object.entries(saved.lastTransformedWordByLang).forEach(([lang, word]) => {
+        state.lastTransformedWordByLang[resolveLang(lang)] = word || '—';
+      });
+    } else if (typeof saved.lastTransformedWord === 'string') {
+      state.lastTransformedWordByLang[state.lang] = saved.lastTransformedWord;
+    }
+
     if (typeof saved.highlightsEnabled === 'boolean') {
       state.highlightsEnabled = saved.highlightsEnabled;
     }
@@ -64,18 +193,29 @@ function loadState() {
       state.theme = saved.theme;
     }
     if (saved.fontStyle) state.fontStyle = saved.fontStyle;
-    applyTokenStatesForStory(state.activeStoryId);
+
+    setActiveStoryId(getActiveStoryId(state.lang), state.lang);
+    applyTokenStatesForStory(getActiveStoryId(state.lang), state.lang);
   } catch {
     localStorage.removeItem(STORAGE_KEY);
+    initAllLanguages();
+    state.lang = resolveLang(DEFAULT_LANG);
+    applyTokenStatesForStory(getActiveStoryId(state.lang), state.lang);
   }
 }
 
 function saveState() {
   const payload = {
-    activeStoryId: state.activeStoryId,
+    lang: state.lang,
+    activeStoryId: getActiveStoryId(state.lang),
+    activeStoryIdByLang: state.activeStoryIdByLang,
     knownWords: state.knownWords,
-    unlockedLemmasByStory: state.unlockedLemmasByStory,
-    historyByStory: state.historyByStory,
+    unlockedLemmasByStory: state.unlockedLemmasByStoryByLang[state.lang] || {},
+    unlockedLemmasByStoryByLang: state.unlockedLemmasByStoryByLang,
+    historyByStory: state.historyByStoryByLang[state.lang] || {},
+    historyByStoryByLang: state.historyByStoryByLang,
+    lastTransformedWord: state.lastTransformedWordByLang[state.lang] || '—',
+    lastTransformedWordByLang: state.lastTransformedWordByLang,
     highlightsEnabled: state.highlightsEnabled,
     theme: state.theme,
     fontStyle: state.fontStyle
@@ -83,27 +223,95 @@ function saveState() {
   localStorage.setItem(STORAGE_KEY, JSON.stringify(payload));
 }
 
-function getActiveStory() {
-  return state.stories[state.activeStoryId];
-}
-
-function getUnlockedLemmas(storyId) {
-  if (!state.unlockedLemmasByStory[storyId]) {
-    state.unlockedLemmasByStory[storyId] = [];
+function switchLanguage(nextLang) {
+  const resolved = resolveLang(nextLang);
+  if (resolved === state.lang && state.storiesByLang[resolved]) return;
+  state.lang = resolved;
+  if (!state.storiesByLang[resolved]) {
+    state.storiesByLang[resolved] = cloneStoriesForLang(resolved);
   }
-  return state.unlockedLemmasByStory[storyId];
+  setActiveStoryId(getActiveStoryId(resolved), resolved);
+  applyTokenStatesForStory(getActiveStoryId(resolved), resolved);
+  closePopover();
+  saveState();
+  renderAll();
 }
 
-function getHistory(storyId) {
-  if (!state.historyByStory[storyId]) {
-    state.historyByStory[storyId] = [];
+function getActiveStory(lang = state.lang) {
+  const resolvedLang = resolveLang(lang);
+  const storiesMap = state.storiesByLang[resolvedLang] || (state.storiesByLang[resolvedLang] = cloneStoriesForLang(resolvedLang));
+  const activeId = getActiveStoryId(resolvedLang);
+  return activeId ? storiesMap[activeId] : null;
+}
+
+function getUnlockedLemmas(storyId, lang = state.lang) {
+  const resolvedLang = resolveLang(lang);
+  if (!state.unlockedLemmasByStoryByLang[resolvedLang]) {
+    state.unlockedLemmasByStoryByLang[resolvedLang] = {};
   }
-  return state.historyByStory[storyId];
+  if (!state.unlockedLemmasByStoryByLang[resolvedLang][storyId]) {
+    state.unlockedLemmasByStoryByLang[resolvedLang][storyId] = [];
+  }
+  return state.unlockedLemmasByStoryByLang[resolvedLang][storyId];
 }
 
-function applyTokenStatesForStory(storyId) {
-  const story = state.stories[storyId];
-  const unlocked = new Set(getUnlockedLemmas(storyId));
+function setUnlockedLemmas(storyId, nextList, lang = state.lang) {
+  const resolvedLang = resolveLang(lang);
+  if (!state.unlockedLemmasByStoryByLang[resolvedLang]) {
+    state.unlockedLemmasByStoryByLang[resolvedLang] = {};
+  }
+  state.unlockedLemmasByStoryByLang[resolvedLang][storyId] = nextList;
+}
+
+function getHistory(storyId, lang = state.lang) {
+  const resolvedLang = resolveLang(lang);
+  if (!state.historyByStoryByLang[resolvedLang]) {
+    state.historyByStoryByLang[resolvedLang] = {};
+  }
+  if (!state.historyByStoryByLang[resolvedLang][storyId]) {
+    state.historyByStoryByLang[resolvedLang][storyId] = [];
+  }
+  return state.historyByStoryByLang[resolvedLang][storyId];
+}
+
+function getJustTransformedIds(lang = state.lang) {
+  const resolvedLang = resolveLang(lang);
+  if (!state.justTransformedIdsByLang[resolvedLang]) {
+    state.justTransformedIdsByLang[resolvedLang] = [];
+  }
+  return state.justTransformedIdsByLang[resolvedLang];
+}
+
+function setJustTransformedIds(ids, lang = state.lang) {
+  const resolvedLang = resolveLang(lang);
+  state.justTransformedIdsByLang[resolvedLang] = ids;
+}
+
+function getLastTransformedWord(lang = state.lang) {
+  const resolvedLang = resolveLang(lang);
+  return state.lastTransformedWordByLang[resolvedLang] || '—';
+}
+
+function setLastTransformedWord(word, lang = state.lang) {
+  const resolvedLang = resolveLang(lang);
+  state.lastTransformedWordByLang[resolvedLang] = word || '—';
+}
+
+function getSelectedTokenId(lang = state.lang) {
+  return state.selectedTokenIdByLang[resolveLang(lang)] ?? null;
+}
+
+function setSelectedTokenId(tokenId, lang = state.lang) {
+  state.selectedTokenIdByLang[resolveLang(lang)] = tokenId;
+}
+
+function applyTokenStatesForStory(storyId, lang = state.lang) {
+  const resolvedLang = resolveLang(lang);
+  const storiesMap = state.storiesByLang[resolvedLang];
+  const story = storiesMap && storiesMap[storyId];
+  if (!story) return;
+
+  const unlocked = new Set(getUnlockedLemmas(storyId, resolvedLang));
   const knownSet = new Set(state.knownWords);
 
   story.tokens.forEach((token) => {
@@ -119,8 +327,8 @@ function applyTokenStatesForStory(storyId) {
   });
 }
 
-function getCandidateLemmas(story) {
-  const unlocked = new Set(getUnlockedLemmas(story.id));
+function getCandidateLemmas(story, lang = state.lang) {
+  const unlocked = new Set(getUnlockedLemmas(story.id, lang));
   const knownSet = new Set(state.knownWords);
   const byLemma = new Map();
 
@@ -138,6 +346,7 @@ function getCandidateLemmas(story) {
 
 function stepNextWord() {
   const story = getActiveStory();
+  if (!story) return;
   const candidates = getCandidateLemmas(story);
   if (!candidates.length) return;
 
@@ -149,10 +358,12 @@ function stepNextWord() {
   unlocked.push(next.lemma);
   applyTokenStatesForStory(story.id);
 
-  state.justTransformedIds = story.tokens
-    .filter((t) => !t.isPunctuation && !t.skipWhenTarget && t.lemma && t.lemma.toLowerCase() === next.lemma)
-    .map((t) => t.id);
-  state.lastTransformedWord = next.sample;
+  setJustTransformedIds(
+    story.tokens
+      .filter((t) => !t.isPunctuation && !t.skipWhenTarget && t.lemma && t.lemma.toLowerCase() === next.lemma)
+      .map((t) => t.id)
+  );
+  setLastTransformedWord(next.sample);
 
   saveState();
   renderAll();
@@ -160,11 +371,12 @@ function stepNextWord() {
 
 function stepBackWord() {
   const story = getActiveStory();
+  if (!story) return;
   const history = getHistory(story.id);
   if (!history.length) return;
 
-  state.unlockedLemmasByStory[story.id] = history.pop();
-  state.justTransformedIds = [];
+  setUnlockedLemmas(story.id, history.pop());
+  setJustTransformedIds([]);
   applyTokenStatesForStory(story.id);
   saveState();
   renderAll();
@@ -172,6 +384,7 @@ function stepBackWord() {
 
 function setTransformationPercentage(percent) {
   const story = getActiveStory();
+  if (!story) return;
   const unlocked = getUnlockedLemmas(story.id);
   const history = getHistory(story.id);
   history.push([...unlocked]);
@@ -194,8 +407,8 @@ function setTransformationPercentage(percent) {
     if (!knownSet.has(lemma)) nextUnlocked.push(lemma);
   }
 
-  state.unlockedLemmasByStory[story.id] = nextUnlocked;
-  state.justTransformedIds = [];
+  setUnlockedLemmas(story.id, nextUnlocked);
+  setJustTransformedIds([]);
   applyTokenStatesForStory(story.id);
   saveState();
   renderAll();
@@ -203,10 +416,11 @@ function setTransformationPercentage(percent) {
 
 function resetActiveStory() {
   const story = getActiveStory();
-  state.unlockedLemmasByStory[story.id] = [];
-  state.historyByStory[story.id] = [];
-  state.justTransformedIds = [];
-  state.lastTransformedWord = '—';
+  if (!story) return;
+  setUnlockedLemmas(story.id, []);
+  state.historyByStoryByLang[state.lang][story.id] = [];
+  setJustTransformedIds([]);
+  setLastTransformedWord('—');
   applyTokenStatesForStory(story.id);
   saveState();
   renderAll();
@@ -218,7 +432,8 @@ function markLemmaKnown(lemma) {
   if (!state.knownWords.includes(normalized)) {
     state.knownWords.push(normalized);
   }
-  applyTokenStatesForStory(state.activeStoryId);
+  const activeId = getActiveStoryId();
+  if (activeId) applyTokenStatesForStory(activeId);
   saveState();
   renderAll();
 }
@@ -226,12 +441,13 @@ function markLemmaKnown(lemma) {
 function removeKnownWord(lemma) {
   const normalized = lemma.toLowerCase().trim();
   state.knownWords = state.knownWords.filter((w) => w !== normalized);
-  applyTokenStatesForStory(state.activeStoryId);
+  const activeId = getActiveStoryId();
+  if (activeId) applyTokenStatesForStory(activeId);
   saveState();
   renderAll();
 }
 
-function getStoryMetrics(story) {
+function getStoryMetrics(story, lang = state.lang) {
   const replaceable = story.tokens.filter((t) => !t.isPunctuation && t.targetText && !t.skipWhenTarget);
   const shownInTarget = replaceable.filter((t) => t.status === 'active' || t.status === 'known');
   const percent = replaceable.length
@@ -240,7 +456,7 @@ function getStoryMetrics(story) {
 
   return {
     percent,
-    unlockedCount: getUnlockedLemmas(story.id).length
+    unlockedCount: getUnlockedLemmas(story.id, lang).length
   };
 }
 
@@ -282,16 +498,61 @@ function getGrammarOrderedTokens(tokens) {
   return result;
 }
 
+function renderLanguageSelector() {
+  const selectEl = document.getElementById('languageSelect');
+  const containerEl = document.getElementById('languagePills');
+  const langs = getAvailableLangs();
+
+  const labels = {
+    zh: 'Mandarin (中文)',
+    id: 'Indonesian',
+    fr: 'Français',
+    ja: '日本語',
+    es: 'Español',
+    de: 'Deutsch'
+  };
+
+  if (selectEl) {
+    selectEl.innerHTML = '';
+    langs.forEach((lang) => {
+      const opt = document.createElement('option');
+      opt.value = lang;
+      opt.textContent = labels[lang] || lang.toUpperCase();
+      opt.selected = lang === state.lang;
+      selectEl.appendChild(opt);
+    });
+  }
+
+  if (containerEl) {
+    containerEl.innerHTML = '';
+    langs.forEach((lang) => {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = `lang-pill ${lang === state.lang ? 'active' : ''}`;
+      btn.dataset.langVal = lang;
+      btn.textContent = labels[lang] || lang.toUpperCase();
+      btn.addEventListener('click', () => switchLanguage(lang));
+      containerEl.appendChild(btn);
+    });
+  }
+}
+
 function renderStoriesBar() {
   const container = document.getElementById('storiesPills');
+  if (!container) return;
   container.innerHTML = '';
 
-  STORIES_DATA.forEach((storyMeta) => {
-    const story = state.stories[storyMeta.id];
+  const storyList = getCurrentStoriesList();
+  const storiesMap = getCurrentStoriesMap();
+  const activeStoryId = getActiveStoryId();
+
+  storyList.forEach((storyMeta) => {
+    const story = storiesMap[storyMeta.id];
+    if (!story) return;
     const metrics = getStoryMetrics(story);
     const btn = document.createElement('button');
     btn.type = 'button';
-    btn.className = `story-pill ${story.id === state.activeStoryId ? 'active' : ''}`;
+    btn.className = `story-pill ${story.id === activeStoryId ? 'active' : ''}`;
     btn.innerHTML = `
       <span class="story-pill-icon">${story.icon || '📖'}</span>
       <span class="story-pill-info">
@@ -300,8 +561,8 @@ function renderStoriesBar() {
       </span>
     `;
     btn.addEventListener('click', () => {
-      state.activeStoryId = story.id;
-      state.justTransformedIds = [];
+      setActiveStoryId(story.id);
+      setJustTransformedIds([]);
       applyTokenStatesForStory(story.id);
       closePopover();
       saveState();
@@ -313,15 +574,17 @@ function renderStoriesBar() {
 
 function renderReader() {
   const story = getActiveStory();
+  if (!story) return;
   const metrics = getStoryMetrics(story);
 
+  document.documentElement.setAttribute('data-target-lang', state.lang);
   document.getElementById('readerGenreBadge').textContent = `${story.genre} · ${story.readTime}`;
   document.getElementById('readerTitle').textContent = story.title;
   document.getElementById('readerDescription').textContent = story.description;
   document.getElementById('storyProgressLabel').textContent = `${metrics.percent}% transformed`;
   document.getElementById('statIntroducedCount').textContent = String(metrics.unlockedCount);
   document.getElementById('statTargetTokens').textContent = `${metrics.percent}%`;
-  document.getElementById('statLastWord').textContent = state.lastTransformedWord;
+  document.getElementById('statLastWord').textContent = getLastTransformedWord();
   document.getElementById('knownCountBadge').textContent = String(state.knownWords.length);
 
   const slider = document.getElementById('immersionSlider');
@@ -338,7 +601,7 @@ function renderReader() {
     paragraphs.get(pIdx).push(token);
   });
 
-  const justSet = new Set(state.justTransformedIds);
+  const justSet = new Set(getJustTransformedIds());
 
   paragraphs.forEach((rawTokens) => {
     const orderedTokens = getGrammarOrderedTokens(rawTokens);
@@ -346,12 +609,26 @@ function renderReader() {
     const pEl = document.createElement('p');
     pEl.className = 'reader-paragraph';
 
+    const skipIndices = new Set();
+
     visibleTokens.forEach((token, idx) => {
+      if (skipIndices.has(idx)) return;
+
       if (token.isPunctuation) {
         const punct = document.createElement('span');
         punct.className = 'punctuation-token';
         punct.textContent = token.baseText;
         pEl.appendChild(punct);
+
+        const nextToken = visibleTokens[idx + 1];
+        if (nextToken && !nextToken.isPunctuation) {
+          const nextIsTarget = isTargetToken(nextToken);
+          const nextText = nextIsTarget ? nextToken.targetText : nextToken.baseText;
+          const nextIsCjk = nextIsTarget && isCjkText(nextText);
+          if (!nextIsCjk) {
+            pEl.appendChild(document.createTextNode(' '));
+          }
+        }
         return;
       }
 
@@ -367,6 +644,14 @@ function renderReader() {
         idx === 0 || (prevToken && prevToken.isPunctuation && ['.', '!', '?', ':'].includes(prevToken.baseText));
       if (isSentenceStart && displayText && !isCjkText(displayText)) {
         displayText = displayText.charAt(0).toUpperCase() + displayText.slice(1);
+      }
+
+      let afterIdx = idx + 1;
+      const nextToken = visibleTokens[afterIdx];
+      if (nextToken && nextToken.isPunctuation && !isCjkText(nextToken.baseText)) {
+        displayText += nextToken.baseText;
+        skipIndices.add(afterIdx);
+        afterIdx += 1;
       }
 
       if (token.status === 'known') {
@@ -391,11 +676,11 @@ function renderReader() {
 
       pEl.appendChild(span);
 
-      const nextToken = visibleTokens[idx + 1];
-      if (nextToken && !nextToken.isPunctuation) {
+      const followingToken = visibleTokens[afterIdx];
+      if (followingToken && !followingToken.isPunctuation) {
         const currIsCjk = isTargetShown && isCjkText(displayText);
-        const nextIsTarget = isTargetToken(nextToken);
-        const nextText = nextIsTarget ? nextToken.targetText : nextToken.baseText;
+        const nextIsTarget = isTargetToken(followingToken);
+        const nextText = nextIsTarget ? nextToken.targetText : followingToken.baseText;
         const nextIsCjk = nextIsTarget && isCjkText(nextText);
 
         if (!(currIsCjk && nextIsCjk)) {
@@ -429,16 +714,17 @@ function renderKnownWordsList() {
 }
 
 function openPopoverForToken(token, anchorEl) {
-  state.selectedTokenId = token.id;
+  setSelectedTokenId(token.id);
   const popover = document.getElementById('wordPopover');
   document.getElementById('popoverTargetWord').textContent = token.targetText || token.baseText;
   document.getElementById('popoverRank').textContent = token.rank ? `#${token.rank}` : '';
   document.getElementById('popoverBaseText').textContent = `Base: "${token.baseText}"`;
 
   const pinyinEl = document.getElementById('popoverPinyin');
+  const reading = token.pinyin || token.reading || token.ipa || '';
   if (pinyinEl) {
-    if (token.pinyin) {
-      pinyinEl.textContent = token.pinyin;
+    if (reading) {
+      pinyinEl.textContent = reading;
       pinyinEl.classList.remove('hidden');
     } else {
       pinyinEl.textContent = '';
@@ -467,7 +753,7 @@ function openPopoverForToken(token, anchorEl) {
 }
 
 function closePopover() {
-  state.selectedTokenId = null;
+  setSelectedTokenId(null);
   document.getElementById('wordPopover').classList.add('hidden');
 }
 
@@ -485,12 +771,20 @@ function applyAppearance() {
 
 function renderAll() {
   applyAppearance();
+  renderLanguageSelector();
   renderStoriesBar();
   renderReader();
   renderKnownWordsList();
 }
 
 function bindEvents() {
+  const selectEl = document.getElementById('languageSelect');
+  if (selectEl) {
+    selectEl.addEventListener('change', (e) => {
+      switchLanguage(e.target.value);
+    });
+  }
+
   document.getElementById('nextWordBtn').addEventListener('click', stepNextWord);
   document.getElementById('stepBackBtn').addEventListener('click', stepBackWord);
   document.getElementById('resetStoryBtn').addEventListener('click', resetActiveStory);
@@ -544,7 +838,8 @@ function bindEvents() {
 
   document.getElementById('popoverMarkKnownBtn').addEventListener('click', () => {
     const story = getActiveStory();
-    const token = story.tokens.find((t) => t.id === state.selectedTokenId);
+    const selectedId = getSelectedTokenId();
+    const token = story && story.tokens.find((t) => t.id === selectedId);
     if (token && token.lemma) {
       markLemmaKnown(token.lemma);
     }
@@ -553,11 +848,15 @@ function bindEvents() {
 
   document.getElementById('popoverRevertBtn').addEventListener('click', () => {
     const story = getActiveStory();
-    const token = story.tokens.find((t) => t.id === state.selectedTokenId);
+    const selectedId = getSelectedTokenId();
+    const token = story && story.tokens.find((t) => t.id === selectedId);
     if (token && token.lemma) {
       const lemma = token.lemma.toLowerCase();
       removeKnownWord(lemma);
-      state.unlockedLemmasByStory[story.id] = getUnlockedLemmas(story.id).filter((l) => l !== lemma);
+      setUnlockedLemmas(
+        story.id,
+        getUnlockedLemmas(story.id).filter((l) => l !== lemma)
+      );
       applyTokenStatesForStory(story.id);
       saveState();
       renderAll();

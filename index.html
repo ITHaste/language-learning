@@ -18,6 +18,9 @@
       </div>
 
       <div class="header-actions">
+        <label class="visually-hidden" for="languageSelect">Target Language</label>
+        <select id="languageSelect" class="icon-btn" aria-label="Target Language"></select>
+
         <button id="knownWordsBtn" class="icon-btn" type="button">
           Known Words (<span id="knownCountBadge">0</span>)
         </button>
@@ -149,7 +152,9 @@
     <ul id="knownWordsList" class="known-words-list"></ul>
   </aside>
 
-  <script src="data.js"></script>
+  <!-- Load per-language story files (e.g., data.zh.js, data.id.js) before data.js and app.js -->
+  <script src="data.zh.js"></script>
+  <script src="data.fr.js"></script>
   <script src="app.js"></script>
 </body>
 </html>

@@ -3,6 +3,7 @@
    ========================================================================== */
 
 :root {
+  color-scheme: light;
   --font-serif: "Merriweather", "Georgia", "Cambria", serif;
   --font-sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
   
@@ -47,6 +48,7 @@
 
 /* Theme: Dark (Midnight) */
 [data-theme="dark"] {
+  color-scheme: dark;
   --bg-app: #121418;
   --bg-surface: #1b1e24;
   --bg-surface-alt: #242831;
@@ -74,6 +76,7 @@
 
 /* Theme: Sepia (Bookish) */
 [data-theme="sepia"] {
+  color-scheme: light;
   --bg-app: #f4ecd8;
   --bg-surface: #fbf5e7;
   --bg-surface-alt: #ebdcb9;
@@ -149,6 +152,33 @@ button {
   gap: 0.6rem;
 }
 
+.logo-badge {
+  width: 38px;
+  height: 38px;
+  border-radius: var(--radius-md);
+  background: linear-gradient(135deg, #f06a38, #d3481b);
+  color: #fff;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-weight: 800;
+  font-size: 1.1rem;
+  box-shadow: 0 2px 8px rgba(217, 91, 40, 0.35);
+}
+
+.logo-text h1 {
+  font-size: 1.15rem;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  color: var(--text-main);
+  line-height: 1.2;
+}
+
+.logo-text p {
+  font-size: 0.75rem;
+  color: var(--text-muted);
+  font-weight: 500;
+}
 
 .header-actions {
   display: flex;
@@ -175,6 +205,39 @@ button {
   background-color: var(--primary-subtle);
   border-color: var(--primary);
   color: var(--primary);
+}
+
+#languageSelect,
+.languageSelect {
+  appearance: none;
+  -webkit-appearance: none;
+  background-color: var(--bg-surface-alt);
+  color: var(--text-main);
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-md);
+  padding: 0.45rem 2rem 0.45rem 0.75rem;
+  font-size: 0.85rem;
+  font-weight: 500;
+  cursor: pointer;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 12 12' fill='none'%3E%3Cpath d='M2.5 4.5L6 8L9.5 4.5' stroke='%239aa5b5' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 0.65rem center;
+}
+
+#languageSelect:hover,
+#languageSelect:focus,
+.languageSelect:hover,
+.languageSelect:focus {
+  outline: none;
+  background-color: var(--primary-subtle);
+  border-color: var(--primary);
+  color: var(--primary);
+}
+
+#languageSelect option,
+.languageSelect option {
+  background-color: var(--bg-surface);
+  color: var(--text-main);
 }
 
 .theme-toggle-group {
@@ -289,34 +352,6 @@ button {
   color: var(--text-muted);
 }
 
-.logo-badge {
-  width: 38px;
-  height: 38px;
-  border-radius: var(--radius-md);
-  background: linear-gradient(135deg, #f06a38, #d3481b);
-  color: #fff;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  font-weight: 800;
-  font-size: 1.1rem;
-  box-shadow: 0 2px 8px rgba(217, 91, 40, 0.35);
-}
-
-.logo-text h1 {
-  font-size: 1.15rem;
-  font-weight: 700;
-  letter-spacing: -0.02em;
-  color: var(--text-main);
-  line-height: 1.2;
-}
-
-.logo-text p {
-  font-size: 0.75rem;
-  color: var(--text-muted);
-  font-weight: 500;
-}
-
 /* Immersion Control Panel */
 .immersion-control-card {
   background-color: var(--bg-surface);
@@ -330,7 +365,7 @@ button {
 .immersion-card-header {
   display: flex;
   justify-content: space-between;
-  align-items: flex-center;
+  align-items: center;
   margin-bottom: 0.85rem;
   flex-wrap: wrap;
   gap: 0.5rem;
@@ -582,6 +617,10 @@ button {
   position: relative;
 }
 
+.word-token.has-following-punct {
+  padding-right: 0;
+}
+
 .word-token.token-base {
   color: var(--text-main);
   border-bottom: 1px transparent solid;
@@ -633,7 +672,7 @@ button {
 .punctuation-token {
   display: inline;
   color: var(--text-main);
-  margin-right: 0.18em;
+  margin-right: 0;
 }
 
 .hidden {
