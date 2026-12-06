@@ -435,6 +435,17 @@ function openPopoverForToken(token, anchorEl) {
   document.getElementById('popoverRank').textContent = token.rank ? `#${token.rank}` : '';
   document.getElementById('popoverBaseText').textContent = `Base: "${token.baseText}"`;
 
+  const pinyinEl = document.getElementById('popoverPinyin');
+  if (pinyinEl) {
+    if (token.pinyin) {
+      pinyinEl.textContent = token.pinyin;
+      pinyinEl.classList.remove('hidden');
+    } else {
+      pinyinEl.textContent = '';
+      pinyinEl.classList.add('hidden');
+    }
+  }
+
   const grammarEl = document.getElementById('popoverGrammarNote');
   if (grammarEl) {
     if (token.grammarNote) {
