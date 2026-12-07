@@ -479,7 +479,10 @@ function isCjkText(text) {
 
 function resolvePunctuationText(punctToken, useTargetPunct) {
   if (!punctToken) return '';
-  if (state.lang === 'zh' && useTargetPunct && punctToken.targetText) {
+  if (punctToken.targetText) {
+    if (state.lang === 'zh') {
+      return useTargetPunct ? punctToken.targetText : punctToken.baseText;
+    }
     return punctToken.targetText;
   }
   return punctToken.baseText;

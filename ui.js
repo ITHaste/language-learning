@@ -72,6 +72,14 @@ function renderStoriesBar() {
   });
 }
 
+function isOpeningQuote(punctText) {
+  return punctText === '«' || punctText === '“';
+}
+
+function isClosingQuote(punctText) {
+  return punctText === '»' || punctText === '”';
+}
+
 function renderReader() {
   const story = getActiveStory();
   if (!story) return;
@@ -148,8 +156,14 @@ function renderReader() {
       let displayText = isTargetShown ? token.targetText : token.baseText;
 
       const prevToken = visibleTokens[idx - 1];
+      const prevPunctText = prevToken && prevToken.isPunctuation
+        ? resolvePunctuationText(prevToken, isTargetToken(visibleTokens[idx - 2]))
+        : '';
       const isSentenceStart =
-        idx === 0 || (prevToken && prevToken.isPunctuation && ['.', '!', '?', ':'].includes(prevToken.baseText));
+        idx === 0 ||
+        (prevToken &&
+          prevToken.isPunctuation &&
+          (['.', '!', '?', ':'].includes(prevToken.baseText) || isOpeningQuote(prevPunctText)));
       if (isSentenceStart && displayText && !isCjkText(displayText)) {
         displayText = displayText.charAt(0).toUpperCase() + displayText.slice(1);
       }
@@ -158,10 +172,20 @@ function renderReader() {
       const nextToken = visibleTokens[afterIdx];
       if (nextToken && nextToken.isPunctuation) {
         const nextPunctText = resolvePunctuationText(nextToken, isTargetShown);
-        if (!isCjkText(nextPunctText)) {
+        if (!isCjkText(nextPunctText) && !isOpeningQuote(nextPunctText)) {
           displayText += nextPunctText;
           skipIndices.add(afterIdx);
           afterIdx += 1;
+
+          const afterQuoteToken = visibleTokens[afterIdx];
+          if (afterQuoteToken && afterQuoteToken.isPunctuation) {
+            const afterQuoteText = resolvePunctuationText(afterQuoteToken, isTargetShown);
+            if (isClosingQuote(afterQuoteText)) {
+              displayText += afterQuoteText;
+              skipIndices.add(afterIdx);
+              afterIdx += 1;
+            }
+          }
         }
       }
 
